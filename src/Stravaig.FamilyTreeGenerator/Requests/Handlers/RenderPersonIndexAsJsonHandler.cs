@@ -167,7 +167,7 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
         return GetNameVariations(person)
             .SelectMany(p => p.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries))
             .Distinct()
-            .OrderBy(p => p);
+            .OrderBy(p => p, StringComparer.InvariantCultureIgnoreCase);
     }
 
     private IEnumerable<string> GetNameVariations(GedcomIndividualRecord person)
@@ -175,40 +175,11 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
         return person.Names
             .Select(n => n.WholeName)
             .Distinct()
-            .OrderBy(n => n);
+            .OrderBy(n => n, StringComparer.InvariantCultureIgnoreCase);
     }
 
     private static string RenderId(GedcomIndividualRecord person)
     {
         return $"i{person.CrossReferenceId.ToString().Trim('@').Trim('i').Trim('I')}";
     }
-
-    public class Person
-    {
-        public string Id { get; init; }
-
-        public string[] Names { get; init; }
-        public BdmEvent Birth { get; init; }
-        public BdmEvent Death { get; init; }
-        public BdmEvent Marriage { get; init; }
-        public Residence[] Residences { get; init; }
-        public string[] Professions { get; init; }
-    }
-
-    public class BdmEvent
-    {
-        public string Date { get; init; }
-        public int Year { get; init; }
-        public int Month { get; init; }
-        public int Day { get; init; }
-        public string[] Place { get; init; }
-    }
-
-    public class Residence
-    {
-        public string[] Place { get; init; }
-        public int FromYear { get; init; }
-        public int ToYear { get; init; }
-    }
-
 }
