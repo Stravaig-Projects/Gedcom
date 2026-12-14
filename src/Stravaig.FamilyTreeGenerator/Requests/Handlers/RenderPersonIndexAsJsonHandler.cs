@@ -15,7 +15,7 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
 {
     private readonly ILogger<RenderPersonIndexAsJsonHandler> _logger;
     private readonly IIndividualNameRenderer _nameRenderer;
-    private readonly IDateRenderer _dateRenderer;
+    private readonly SearchIndexDateWriter _dateWriter;
     private readonly IFileNamer _fileNamer;
 
     public RenderPersonIndexAsJsonHandler(
@@ -27,7 +27,7 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
         _logger = logger;
         _nameRenderer = nameRenderer;
         _fileNamer = fileNamer;
-        _dateRenderer = dateRenderer;
+        _dateWriter = new SearchIndexDateWriter(dateRenderer);
     }
 
     public override RenderPersonIndex Handle(RenderPersonIndex command)
@@ -78,9 +78,9 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
                     WritePlace(jsonWriter, residenceGroup.First().Place);
                     jsonWriter.WritePropertyName("dates");
                     jsonWriter.WriteStartArray();
-                    foreach (var date in residenceGroup.Select(r => r.Date).Where(d => d.HasCoherentDate && d.Year1.HasValue))
+                    foreach (var date in residenceGroup.Select(r => r.Date).Where(SearchIndexDateWriter.IsWritable))
                     {
-                        jsonWriter.WriteNumberValue(date.Year1.Value);
+                        _dateWriter.WriteValue(jsonWriter, date);
                     }
                     jsonWriter.WriteEndArray();
                     jsonWriter.WriteEndObject();
@@ -146,40 +146,7 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
 
     private void WriteDate(Utf8JsonWriter jsonWriter, GedcomDateRecord date)
     {
-        if (date != null && date.HasCoherentDate)
-        {
-            jsonWriter.WritePropertyName("date");
-            jsonWriter.WriteStringValue(_dateRenderer.RenderAsProse(date));
-            if (date.ExactDate1.HasValue)
-            {
-                jsonWriter.WritePropertyName("year");
-                jsonWriter.WriteNumberValue(date.ExactDate1!.Value.Year);
-                jsonWriter.WritePropertyName("month");
-                jsonWriter.WriteNumberValue(date.ExactDate1!.Value.Month);
-                jsonWriter.WritePropertyName("day");
-                jsonWriter.WriteNumberValue(date.ExactDate1!.Value.Day);
-            }
-            else
-            {
-                if (date.Year1.HasValue)
-                {
-                    jsonWriter.WritePropertyName("year");
-                    jsonWriter.WriteNumberValue(date.Year1.Value);
-                }
-
-                if (date.Month1.HasValue)
-                {
-                    jsonWriter.WritePropertyName("month");
-                    jsonWriter.WriteNumberValue(date.Month1.Value);
-                }
-
-                if (date.Day1.HasValue)
-                {
-                    jsonWriter.WritePropertyName("day");
-                    jsonWriter.WriteNumberValue(date.Day1.Value);
-                }
-            }
-        }
+        _dateWriter.WriteProperty(jsonWriter, date);
     }
 
     private static void WriteId(Utf8JsonWriter jsonWriter, GedcomIndividualRecord person)
@@ -224,7 +191,7 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
 
     private static string RenderId(GedcomIndividualRecord person)
     {
-        return $"i{person.CrossReferenceId.ToString().Trim('@')}";
+        return $"i{person.CrossReferenceId.ToString().Trim('@').Trim('i').Trim('I')}";
     }
 
     public class Person
