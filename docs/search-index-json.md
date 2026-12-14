@@ -71,17 +71,17 @@ interface Person {
 
 interface EventDetail {
   date?: SearchDate;
-  place?: string[];     // lower-case place parts, most specific first
+  place?: Place;
 }
 
 interface Marriage {
   spouse?: string;      // id of the other spouse
   date?: SearchDate;
-  place?: string[];
+  place?: Place;
 }
 
 interface Residence {
-  place: string[];      // always present
+  place: Place;         // always present
   dates: SearchDate[];  // may be empty
 }
 
@@ -99,6 +99,11 @@ type DateType =
   | "before" | "after" | "between"             // the event happened once, somewhere in a range
   | "from" | "to" | "fromTo"                   // a state that lasted over a period
   | "unknown";
+
+interface Place {
+  fullPlace: string;    // as recorded, for display: "St. Mary's, Paisley, Scotland"
+  placeParts: string[]; // normalised for search: ["st marys", "paisley", "scotland"]
+}
 
 type Calendar = "gregorian" | "julian" | "hebrew" | "french" | "roman" | "unknown";
 
@@ -175,7 +180,7 @@ event of each kind is used. Burial, baptism and christening are **not** included
 
 - The object can be **empty (`{}`)** if the event exists but has neither a usable date nor
   a place. This means "the event is recorded but no details are known".
-- `date`: a date object (section 4). `place`: section 5.
+- `date`: a date object (section 4). `place`: a place object (section 5).
 
 ### 3.5 `marriages` (Marriage[], optional)
 
@@ -183,7 +188,7 @@ One entry for every GEDCOM `MARR` event in every family where this person is a s
 
 - `spouse`: the `id` of the other spouse in that family. It is left out if the family has no
   other spouse recorded. **The id may refer to a living person who is not in the index.**
-- `date`: a date object (section 4). `place`: section 5.
+- `date`: a date object (section 4). `place`: a place object (section 5).
 - An entry can contain only `spouse`, or can even be `{}`.
 - A family with no `MARR` event (a couple who never married, or with no record of it)
   produces no entry, so `marriages` does not list every partnership.
@@ -200,7 +205,7 @@ Built from GEDCOM `RESI` (residence) attributes.
 - Records are **grouped by place**: one entry per distinct place. Grouping uses the
   original place string, so it is case-sensitive and spacing-sensitive. Two spellings of the
   same place therefore make two entries.
-- `place`: see section 5.
+- `place`: a place object (section 5).
 - `dates`: one date object (section 4) for each residence record at that place, in
   ascending date order.
   - Residences are often periods (`FROM 1881 TO 1891`), or a census observation that is a
@@ -306,23 +311,59 @@ them out. When the two halves of a range use different calendars, which is very 
   open-ended ranges.
 - **Sorting.** Sort by `start` (or `end` when `start` is missing).
 
-## 5. `place` (string[])
+## 5. The place object
 
-Used on `birth`, `death`, `marriages[]` and `residences[]`.
+Every place in the file (`birth.place`, `death.place`, `marriages[].place` and
+`residences[].place`) uses the same object:
 
-- The GEDCOM place string is split on commas. Each part is trimmed and **lower-cased**
-  (invariant culture), and empty parts are dropped.
+```json
+"place": {
+  "fullPlace": "St. Mary's, Paisley, Renfrewshire, Scotland",
+  "placeParts": ["st marys", "paisley", "renfrewshire", "scotland"]
+}
+```
+
+It is written whenever the GEDCOM event has a place. Both properties are always present,
+but if the GEDCOM place is blank they can be `""` and `[]`.
+
+### 5.1 `fullPlace` (string), for display
+
+The place as recorded in the GEDCOM, with **case, accents and punctuation kept**. The only
+tidying is that the place is split on commas, each part is trimmed, empty parts are
+dropped, and the parts are joined again with `", "`. So
+`"Paisley,, Renfrewshire , Scotland"` becomes `"Paisley, Renfrewshire, Scotland"`.
+
+Use it for display. Don't use it for matching.
+
+### 5.2 `placeParts` (string[]), for search
+
+The same comma-separated parts, normalised for matching:
+
+1. Lower-cased (invariant culture).
+2. **Accents removed**: `málaga` → `malaga`, `zürich` → `zurich`. Letters that are not a
+   base letter plus an accent are spelled out: `ø` → `o`, `æ` → `ae`, `œ` → `oe`,
+   `ß` → `ss`, `þ` → `th`, `ð`/`đ` → `d`, `ł` → `l`.
+3. **Punctuation removed.** Hyphens, dashes and `/` become spaces, so
+   `Stow-on-the-Wold` → `stow on the wold`. Any other punctuation or symbol is deleted, so
+   `St. Mary's` → `st marys` and `(old parish)` → `old parish`.
+4. Runs of spaces are collapsed and the part is trimmed. A part that ends up empty (for
+   example `?`) is dropped, so `placeParts` can have fewer elements than `fullPlace` has
+   comma-separated parts.
+
+Other rules:
+
 - Order follows GEDCOM convention: **most specific first, country last**.
-  `"12 High Street, Paisley, Renfrewshire, Scotland"` becomes
-  `["12 high street", "paisley", "renfrewshire", "scotland"]`.
 - The number of levels is **not fixed**. Index 0 may be a street, a farm, a parish or a
   town. The last element is usually, but not always, a country. Do not assume a position
   means a particular level (for example, that `[1]` is a town).
-- Diacritics and punctuation are kept. No standardisation is done beyond lower-casing,
-  so `"st. mary's"` and `"saint marys"` will not match unless the search engine
-  normalises them.
-- Matching should usually check **any element** ("born in Renfrewshire" should match any
-  place array that contains `renfrewshire`), and optionally match a sequence of elements.
+- Abbreviations and spelling variants are **not** standardised. `st marys` and
+  `saint marys` are still different, so the search engine may want a small synonym list
+  (`st` ↔ `saint`, `co` ↔ `county`, …).
+- **Normalise search queries the same way** (lower-case, remove accents, remove
+  punctuation) before comparing them with `placeParts`.
+- Matching should usually check **any element**, so "born in Renfrewshire" matches any
+  `placeParts` that contains `renfrewshire`. Optionally, also match a sequence of elements
+  or a single word within an element (`marys` within `st marys`).
 
 ---
 
@@ -371,7 +412,7 @@ Output entry:
       "start": { "year": 1850 },
       "end": { "year": 1850 }
     },
-    "place": ["paisley", "renfrewshire", "scotland"]
+    "place": { "fullPlace": "Paisley, Renfrewshire, Scotland", "placeParts": ["paisley", "renfrewshire", "scotland"] }
   },
   "death": {
     "date": {
@@ -381,7 +422,7 @@ Output entry:
       "start": { "year": 1910, "month": 2, "day": 14 },
       "end": { "year": 1910, "month": 2, "day": 14 }
     },
-    "place": ["glasgow", "lanarkshire", "scotland"]
+    "place": { "fullPlace": "Glasgow, Lanarkshire, Scotland", "placeParts": ["glasgow", "lanarkshire", "scotland"] }
   },
   "marriages": [
     {
@@ -393,19 +434,19 @@ Output entry:
         "start": { "year": 1872, "month": 6, "day": 3 },
         "end": { "year": 1872, "month": 6, "day": 3 }
       },
-      "place": ["paisley", "renfrewshire", "scotland"]
+      "place": { "fullPlace": "Paisley, Renfrewshire, Scotland", "placeParts": ["paisley", "renfrewshire", "scotland"] }
     }
   ],
   "residences": [
     {
-      "place": ["paisley", "renfrewshire", "scotland"],
+      "place": { "fullPlace": "Paisley, Renfrewshire, Scotland", "placeParts": ["paisley", "renfrewshire", "scotland"] },
       "dates": [
         { "prose": "from 1881 to 1891", "type": "fromTo", "calendar": "gregorian",
           "start": { "year": 1881 }, "end": { "year": 1891 } }
       ]
     },
     {
-      "place": ["glasgow", "lanarkshire", "scotland"],
+      "place": { "fullPlace": "Glasgow, Lanarkshire, Scotland", "placeParts": ["glasgow", "lanarkshire", "scotland"] },
       "dates": [
         { "prose": "in 1901", "type": "date", "calendar": "gregorian",
           "start": { "year": 1901 }, "end": { "year": 1901 } }
@@ -435,15 +476,15 @@ A minimal entry, for a person with nothing known except a name:
 2. **Date search.** Filter on `birth.date`, `death.date`, `marriages[].date` and
    `residences[].dates[]` using the overlap test and type-based leeway in section 4.5.
    Expect the `date` object to be missing even when an event exists.
-3. **Place search.** Normalise like names, then match against any element of the `place`
-   arrays. Consider separate filters ("born in", "died in", "married in", "lived in") as
+3. **Place search.** Normalise the query as in section 5.2, then match it against any
+   element of `place.placeParts`. Consider separate filters ("born in", "died in", "married in", "lived in") as
    well as a combined "any place" filter.
 4. **Linking people.** Use `id` to build the link to the person's page, and to look up a
    spouse inside the index. Handle spouse ids that are not present (living people): don't
    link to them, as they have no page.
 5. **Showing results.** A useful one-line summary is
    `wholeNames[0]` + birth year/place + death year/place, built from `date.prose` (or just the `start` year)
-   and the first one or two `place` elements. Remember that any part may be missing.
+   and `place.fullPlace` (or its first one or two parts). Remember that any part may be missing.
 6. **Size.** The file holds every deceased person in the tree, which can be thousands of
    entries. It is small enough to load whole in a browser and index on the client (for
    example with MiniSearch, Lunr or FlexSearch).

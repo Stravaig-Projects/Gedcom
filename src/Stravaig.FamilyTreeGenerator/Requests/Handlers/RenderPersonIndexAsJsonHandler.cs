@@ -130,18 +130,7 @@ public class RenderPersonIndexAsJsonHandler : RequestHandler<RenderPersonIndex>
 
     private static void WritePlace(Utf8JsonWriter jsonWriter, GedcomPlaceRecord place)
     {
-        if (place != null)
-        {
-            jsonWriter.WritePropertyName("place");
-            jsonWriter.WriteStartArray();
-            var parts = place.Name
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var part in parts)
-            {
-                jsonWriter.WriteStringValue(part.ToLowerInvariant());
-            }
-            jsonWriter.WriteEndArray();
-        }
+        SearchIndexPlaceWriter.WriteProperty(jsonWriter, place);
     }
 
     private void WriteDate(Utf8JsonWriter jsonWriter, GedcomDateRecord date)
