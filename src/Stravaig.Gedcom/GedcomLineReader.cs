@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Stravaig.Gedcom
@@ -45,27 +46,39 @@ namespace Stravaig.Gedcom
             }
         }
         
-        public async Task<GedcomLine> ReadLineAsync()
+        public Task<GedcomLine> ReadLineAsync()
         {
-            if (_isAtEnd)
-                return null;
-            
-            try
-            {
-                bool doLoop;
-                GedcomLine result;
-                do
-                {
-                    _lineNumber++;
-                    string line = await _reader.ReadLineAsync();
-                    (doLoop, result) = ProcessLine(line);
-                } while (doLoop);
+            return ReadLineAsync(CancellationToken.None);
+        }
 
-                return result;
-            }
-            catch (Exception ex)
+        public async Task<GedcomLine> ReadLineAsync(CancellationToken cancellationToken)
+        {
+            while (true)
             {
-                throw BuildGedcomReaderException(ex);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_isAtEnd)
+                    return null;
+
+                int lineNumber = _lineNumber + 1;
+                try
+                {
+                    // TextReader on .NET Standard 2.0 cannot cancel a read already in progress.
+                    string line = await _reader.ReadLineAsync();
+                    _lineNumber = lineNumber;
+                    // Account for EOF before reporting cancellation, but don't parse a cancelled line.
+                    if (line != null)
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                    var (doLoop, result) = ProcessLine(line);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!doLoop)
+                        return result;
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException))
+                {
+                    _lineNumber = lineNumber;
+                    throw BuildGedcomReaderException(ex);
+                }
             }
         }
         

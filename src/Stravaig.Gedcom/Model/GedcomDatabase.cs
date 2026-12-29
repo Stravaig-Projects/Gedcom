@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Stravaig.Gedcom.Settings;
 
@@ -28,12 +29,18 @@ namespace Stravaig.Gedcom.Model
             }
         }
 
-        public async Task PopulateAsync(GedcomRecordReader reader)
+        public Task PopulateAsync(GedcomRecordReader reader)
+        {
+            return PopulateAsync(reader, CancellationToken.None);
+        }
+
+        public async Task PopulateAsync(GedcomRecordReader reader, CancellationToken cancellationToken)
         {
             if (reader == null) throw new ArgumentNullException(nameof(reader));
             GedcomRecord record;
-            while ((record = await reader.ReadRecordAsync()) != null)
+            while ((record = await reader.ReadRecordAsync(cancellationToken)) != null)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 ProcessRecord(record);
             }
         }
