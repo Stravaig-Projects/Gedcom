@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -47,7 +48,8 @@ public class RenderOnThisDayJsonHandler : RequestHandler<RenderPersonIndex>
                          te.Type != TimelineEntry.EventType.FamilyMemberEvent &&
                          !te.Date.Type.IsVague() &&
                          te.Date.ExactDate1.HasValue)
-            .Select(GenerateNewEvent);
+            .Select(GenerateNewEvent)
+            .Where(e => e.Dto != null);
 
         JsonDto dto = new JsonDto();
         foreach (var (month, day, eventDto) in significantEvents)
@@ -67,7 +69,6 @@ public class RenderOnThisDayJsonHandler : RequestHandler<RenderPersonIndex>
 
     private (int Month, int Day, EventDto Dto) GenerateNewEvent(TimelineEntry te)
     {
-        //Console.WriteLine($"Generating {te.Tag} event for {te.Subject.NameWithoutMarker} on {te.Date.ExactDate1}. Type = {te.Type}.");
         var month = te.Date.ExactDate1!.Value.Month;
         var day = te.Date.ExactDate1!.Value.Day;
 
@@ -90,7 +91,7 @@ public class RenderOnThisDayJsonHandler : RequestHandler<RenderPersonIndex>
         return new EventDto()
         {
             //Id1 = te.Subject.CrossReferenceId.ToString(),
-            Date = te.Date.ExactDate1!.Value.ToString("yyyy-MM-dd"),
+            Date = te.Date.ExactDate1!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             Description = description,
         };
     }
@@ -171,6 +172,11 @@ public class RenderOnThisDayJsonHandler : RequestHandler<RenderPersonIndex>
         string description = "";
         if (te.Tag == GedcomFamilyEventRecord.MarriageTag)
         {
+            if (!te.Family.Spouses.Any(s => s == te.Subject))
+            {
+                return null;
+            }
+
             StringBuilder sb = new StringBuilder();
             sb.Append("[");
             sb.Append(te.Subject.NameWithoutMarker);
@@ -203,14 +209,12 @@ public class RenderOnThisDayJsonHandler : RequestHandler<RenderPersonIndex>
 
             return new EventDto()
             {
-                //Id1 = te.Subject.CrossReferenceId.ToString(),
-                //Id2 = spouse?.CrossReferenceId.ToString(),
-                Date = te.Date.ExactDate1!.Value.ToString("yyyy-MM-dd"),
+                Date = te.Date.ExactDate1!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 Description = description,
             };
         }
 
-        throw new NotImplementedException();
+        throw new NotImplementedException($"{te.Tag} is not implemented.");
     }
 
     public class JsonDto
