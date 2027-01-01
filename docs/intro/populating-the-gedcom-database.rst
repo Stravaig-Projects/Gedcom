@@ -68,3 +68,24 @@ For example:
 
 There is also an async version available ``await db.PopulateAsync(reader)``
 
+Cancelling an asynchronous read
+-------------------------------
+
+Pass a ``CancellationToken`` as the last argument to ``PopulateFromFileAsync``
+or any ``PopulateAsync`` overload. The same option is available on
+``GedcomRecordReader.ReadRecordAsync`` and ``GedcomLineReader.ReadLineAsync``.
+
+.. code-block:: csharp
+
+    async Task<GedcomDatabase> LoadAsync(string filePath, CancellationToken cancellationToken)
+    {
+        var db = new GedcomDatabase();
+        await db.PopulateFromFileAsync(filePath, cancellationToken);
+        return db;
+    }
+
+Cancellation is checked before and after reading each line. On .NET Standard
+2.0, an in-progress ``TextReader.ReadLineAsync()`` must finish before the
+reader can observe cancellation. Awaiting the cancelled operation throws
+``OperationCanceledException``. The database retains complete records already
+added. To retry a cancelled import, reopen the input and use a new database.

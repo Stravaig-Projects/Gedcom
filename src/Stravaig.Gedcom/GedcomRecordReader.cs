@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Stravaig.Gedcom
@@ -42,32 +43,37 @@ namespace Stravaig.Gedcom
             return result;
         }
 
-        public async Task<GedcomRecord> ReadRecordAsync()
+        public Task<GedcomRecord> ReadRecordAsync()
         {
-            return await ReadChildRecordAsync(null);
+            return ReadRecordAsync(CancellationToken.None);
+        }
+
+        public Task<GedcomRecord> ReadRecordAsync(CancellationToken cancellationToken)
+        {
+            return ReadChildRecordAsync(null, cancellationToken);
         }
         
-        private async Task<GedcomRecord> ReadChildRecordAsync(GedcomRecord parent)
+        private async Task<GedcomRecord> ReadChildRecordAsync(GedcomRecord parent, CancellationToken cancellationToken)
         {
-            var currentLine = await ReadLineAsync();
+            var currentLine = await ReadLineAsync(cancellationToken);
             if (currentLine == null)
                 return null;
             
             var result = GedcomRecord.From(currentLine, parent);
-            var nextLine = await PeekLineAsync();
+            var nextLine = await PeekLineAsync(cancellationToken);
             if (nextLine == null)
                 return result;
             
             ThrowIfSubsequentLineLevelIncorrect(currentLine, nextLine);
             if (nextLine.Level.IsSubordinateTo(currentLine.Level))
-                await ReadChildRecordAsync(result);
+                await ReadChildRecordAsync(result, cancellationToken);
             
-            nextLine = await PeekLineAsync();
+            nextLine = await PeekLineAsync(cancellationToken);
             if (nextLine == null)
                 return result;
             
             if (nextLine.Level == currentLine.Level && parent != null)
-                await ReadChildRecordAsync(parent);
+                await ReadChildRecordAsync(parent, cancellationToken);
             
             return result;
         }
@@ -85,9 +91,10 @@ namespace Stravaig.Gedcom
             return _peekedLine ??= _reader.ReadLine();
         }
 
-        private async Task<GedcomLine> PeekLineAsync()
+        private async Task<GedcomLine> PeekLineAsync(CancellationToken cancellationToken)
         {
-            return _peekedLine ??= await _reader.ReadLineAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+            return _peekedLine ??= await _reader.ReadLineAsync(cancellationToken);
         }
 
         private GedcomLine ReadLine()
@@ -100,12 +107,13 @@ namespace Stravaig.Gedcom
             return result;
         }
         
-        private async Task<GedcomLine> ReadLineAsync()
+        private async Task<GedcomLine> ReadLineAsync(CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_peekedLine != null)
                 return ReadPeekedLine();
 
-            var result = await _reader.ReadLineAsync();
+            var result = await _reader.ReadLineAsync(cancellationToken);
             _lineNumber = _reader.LineNumber;
             return result;
         }

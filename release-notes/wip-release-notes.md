@@ -8,6 +8,7 @@ Date: ???
 
 ### Features
 
+* #75: Support cancellation when reading GEDCOM lines, records and databases asynchronously.
 * #76: Add GedcomDatabase.PopulateFromFile extension method
 
 ### Miscellaneous
